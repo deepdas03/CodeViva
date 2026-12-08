@@ -4,6 +4,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.api.github import _profile_repo_cache
 from app.config import settings
 from app.db.models import Base
 from app.db.session import get_db
@@ -13,6 +14,7 @@ from app.main import app
 @pytest.fixture(autouse=True)
 def _isolate_api_keys(monkeypatch):
     """Keep unit tests deterministic and offline even when .env has live API keys."""
+    _profile_repo_cache.clear()
     monkeypatch.setattr(settings, "gemini_api_key", "")
     monkeypatch.setattr(settings, "openai_api_key", "")
     monkeypatch.setattr(settings, "deepgram_api_key", "")

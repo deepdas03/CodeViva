@@ -25,10 +25,10 @@ class Settings(BaseSettings):
 
     # Ingestion Guardrails
     clone_base_dir: Path = Path("./tmp_repos")
-    max_repo_size_mb: int = 50
+    max_repo_size_mb: int = 250
     max_files_to_parse: int = 250
-    clone_timeout_seconds: int = 45
-    max_commits_to_analyze: int = 200
+    clone_timeout_seconds: int = 60
+    max_commits_to_analyze: int = 50
 
     # Viva & Voice Settings
     audio_cache_dir: Path = Path("./audio_cache")

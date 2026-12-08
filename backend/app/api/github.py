@@ -1,4 +1,5 @@
 import re
+import time
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query, status
@@ -7,6 +8,9 @@ from pydantic import BaseModel, Field
 from app.config import settings
 
 router = APIRouter(prefix="/api/github", tags=["github"])
+
+PROFILE_CACHE_TTL_SECONDS = 300
+_profile_repo_cache: dict[tuple[str, bool], tuple[float, list["GitHubRepoSummary"]]] = {}
 
 PROFILE_RE = re.compile(
     r"^(?:https?://github\.com/)?(?P<username>[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)/?$"
@@ -94,6 +98,12 @@ async def list_public_profile_repos(
             detail=str(exc),
         )
 
+    cache_key = (username.lower(), include_forks)
+    now = time.monotonic()
+    cached = _profile_repo_cache.get(cache_key)
+    if cached and (now - cached[0]) < PROFILE_CACHE_TTL_SECONDS:
+        return cached[1]
+
     headers = {
         "Accept": "application/vnd.github+json",
         "User-Agent": "CodeViva-App",
@@ -122,7 +132,9 @@ async def list_public_profile_repos(
             detail="Failed to fetch repositories from GitHub.",
         )
 
-    return _normalize_repos(raw_data, include_forks=include_forks)
+    normalized = _normalize_repos(raw_data, include_forks=include_forks)
+    _profile_repo_cache[cache_key] = (now, normalized)
+    return normalized
 
 
 @router.post("/my-repos", response_model=list[GitHubRepoSummary])
