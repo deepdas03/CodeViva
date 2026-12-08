@@ -1,104 +1,124 @@
-# CodeViva — AI Oral-Defense & Code Comprehension Engine
+# CodeViva
 
-**CodeViva** analyzes any public GitHub repository using `tree-sitter` AST parsing, Git commit history, and `NetworkX` call graphs—then conducts a voice or text oral defense grounded in exact files and line numbers, complete with a **Motion Clock Pass %** scorecard and **model solutions** for missed answers.
+An oral code-defense tool that reads a GitHub repository, picks the most complex and connected functions, and quizzes you over voice or text on how your own code actually works.
 
-## Architecture (Phase 1 — Ingestion & AST Brain)
+Built for students and developers prepping for project vivas and technical interviews—you get a pass/fail percentage breakdown at the end along with what you missed and how to explain it properly.
 
-```text
-POST /api/projects (GitHub URL)
-       │
-       ▼
-[ARQ Redis Worker / In-Process Async Fallback]
-       ├── 1. Safe Git Clone (size, depth, timeout & URL guardrails)
-       ├── 2. Git History Analyzer (commit cadence, bulk-drop detection, file churn)
-       ├── 3. Tree-sitter Multi-Lang AST Parser (Python, JS, TS/TSX + Radon complexity)
-       ├── 4. NetworkX Call Graph & Hotspot Scorer (centrality + complexity + churn)
-       └── 5. Optional 768-dim Embeddings -> PostgreSQL (pgvector) / SQLite
+---
+
+## How it works
+
+1. **Pick a repo** — Paste a public GitHub URL, or pull up your GitHub profile in the repo picker modal and select one.
+2. **Static & Git analysis** — Instead of stuffing raw files into a prompt, the backend clones the repo in a temp workspace, extracts functions/classes with `tree-sitter`, flags large single-commit drops via `GitPython`, and builds a `NetworkX` call graph to rank hotspot functions.
+3. **Voice or text defense** — A FastAPI state machine asks questions tied to specific files and line ranges. In voice mode, extracted symbol names (`refresh_token`, `pgvector`, etc.) are injected into Deepgram/Whisper as vocabulary hints so technical terms don't get mangled, and questions are spoken with `edge-tts`.
+4. **Follow-up probing & solutions** — Vague or shallow answers trigger a targeted follow-up question. Once finished, you get a scorecard with a pass threshold, category breakdown, and side-by-side solutions for anything you got wrong—plus a retry option per question.
+
+---
+
+## Stack
+
+- **Backend:** Python 3.12, FastAPI, SQLAlchemy (async), PostgreSQL (`pgvector`) or SQLite locally, Redis + ARQ (falls back to in-process async tasks locally)
+- **Code Analysis & AI:** `tree-sitter` (Python, JS, TS/TSX), `radon`, `NetworkX`, `GitPython`, Gemini (`gemini-3.5-flash` + `gemini-embedding-001`) or OpenAI, Deepgram Nova-2, `edge-tts`
+- **Frontend:** React 19, Vite, TypeScript, Tailwind CSS, Framer Motion, `prism-react-renderer`
+
+---
+
+## Running locally
+
+### Prerequisites
+- Python 3.12+
+- Node.js 20+
+- Git
+
+### 1. Environment setup
+
+```bash
+cp .env.example .env
 ```
 
-## Quick Start (Local — Zero Docker Needed)
+The app runs locally with SQLite and no Redis required. Add keys to `.env` when you want live LLM grading and voice transcription (without keys, the backend falls back to deterministic AST-based questioning/scoring in text mode):
 
-### 1. Start the Backend (FastAPI)
+- `GEMINI_API_KEY` (or `OPENAI_API_KEY`) — question generation, grading, and symbol embeddings
+- `DEEPGRAM_API_KEY` — speech-to-text for voice answers
+- `GITHUB_TOKEN` *(optional)* — raises GitHub API rate limits when browsing profiles
 
-```powershell
-cd E:\Code\codeviva\backend
+### 2. Backend
+
+```bash
+cd backend
+python -m venv .venv
+
+# Windows
 .venv\Scripts\activate
+# macOS / Linux
+source .venv/bin/activate
+
+pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-### 2. Start the Frontend (React + Vite)
+API docs will be at `http://127.0.0.1:8000/docs`.
 
-```powershell
-cd E:\Code\codeviva\frontend
-npm.cmd run dev
+### 3. Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
 ```
 
-Open **http://localhost:5173** for the web UI (or **http://127.0.0.1:8000/docs** for Swagger API docs).
+Open `http://localhost:5173`.
 
-### Run With Docker (PostgreSQL + `pgvector` + Redis + ARQ Worker)
+### Docker (optional: Postgres + pgvector + Redis)
 
 ```bash
 cp .env.example .env
 docker compose up --build
 ```
 
-## Phase 1 API Endpoints
+---
 
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/health` | DB & worker-mode health check |
-| `POST` | `/api/projects` | Submit a public GitHub URL for async ingestion |
-| `GET` | `/api/projects` | List ingested projects |
-| `GET` | `/api/projects/{id}` | Ingestion status, git metrics, and call-graph summary |
-| `GET` | `/api/projects/{id}/symbols` | Filterable AST symbols ranked by hotspot score |
-| `GET` | `/api/projects/{id}/hotspots` | Top viva targets, AST STT glossary, and bulk-drop commits |
+## Project layout
 
-## Phase 2 API Endpoints (Viva Engine & Voice)
-
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `POST` | `/api/sessions` | Start a `voice` or `text` oral-defense session |
-| `GET` | `/api/sessions/{id}` | Fetch active question, code lines, and AST STT glossary |
-| `POST` | `/api/sessions/{id}/answer` | Submit a text response and advance the adaptive FSM |
-| `POST` | `/api/sessions/{id}/answer-audio` | Upload voice audio -> AST-primed STT -> FSM grading |
-| `POST` | `/api/sessions/{id}/turns/{turn_id}/retry` | Retry a specific missed/partial question |
-| `GET` | `/api/sessions/{id}/report` | Motion Clock Pass % scorecard + wrong-answer solutions |
-| `GET` | `/api/audio/{session_id}/{filename}` | Stream synthesized `edge-tts` examiner question audio |
-| `WS` | `/ws/viva/{session_id}` | Real-time text & base64-audio viva defense socket |
-
-## Phase 3 GitHub Profile Integration Endpoints
-
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/api/github/repos` | Fetch public repositories for a GitHub username/profile URL |
-| `POST` | `/api/github/my-repos` | Fetch authenticated user repositories via optional GitHub PAT |
-
-## Production Guardrails & Benchmark (Phase 4)
-
-- **Rate Limiting:** Per-IP sliding-window middleware (`RateLimitMiddleware`) protects ingestion (`12/hr`), viva/voice (`60/hr`), and GitHub profile lookups (`60/hr`) with `429` + `Retry-After`.
-- **Clone & Path Safety:** Strict HTTPS GitHub URL validation, clone timeout (`45s`), max repo size (`50 MB`), file cap (`250`), and path-traversal checks on audio serving.
-
-### Measured Offline Benchmark (`python -m evals.benchmark_viva`)
-- **Ingestion Throughput:** 8 AST symbols + 5 call-graph edges indexed in **77.7 ms**
-- **Anti-Shallow-Copy Separation (Strict 70% Threshold):**
-
-| Persona | Score % | Passed | Follow-Ups Triggered |
-| :--- | ---: | :---: | ---: |
-| `true_author` | 70.7% | `True` | 1 |
-| `surface_memorizer` | 9.7% | `False` | 3 |
-| `shallow_copypaster` | 10.0% | `False` | 3 |
-
-## Cloud Deployment (Split Vercel + Railway/Render)
-
-1. **Database:** Provision free PostgreSQL with `pgvector` (e.g., Neon or Supabase) -> copy `DATABASE_URL` (`postgresql+asyncpg://...`).
-2. **Backend (`backend/`):** Deploy to Railway (`backend/railway.toml`) or Render (`render.yaml`) and set `GEMINI_API_KEY`, `DEEPGRAM_API_KEY`, `DATABASE_URL`, and `ALLOWED_ORIGINS=https://your-app.vercel.app`.
-3. **Frontend (`frontend/`):** Deploy to Vercel (`frontend/vercel.json`) and set `VITE_API_URL=https://your-backend-url`.
-
-## Running Tests, Linting & Benchmark
-
-```powershell
-cd E:\Code\codeviva\backend
-.venv\Scripts\ruff.exe check app tests evals
-.venv\Scripts\pytest.exe -v
-.venv\Scripts\python.exe -m evals.benchmark_viva
+```text
+├── backend/
+│   ├── app/
+│   │   ├── api/          # REST endpoints (projects, sessions, github picker) & WebSocket
+│   │   ├── db/           # SQLAlchemy models (Project, CodeSymbol, VivaSession, VivaTurn)
+│   │   ├── ingestion/    # Cloner, git history analyzer, tree-sitter parser, call graph, worker
+│   │   ├── middleware/   # Per-IP sliding-window rate limiter
+│   │   ├── viva/         # Hybrid retriever, question generator, evaluator, FSM
+│   │   └── voice/        # AST-primed STT (Deepgram/Whisper) and edge-tts
+│   ├── evals/            # Offline persona benchmark (true author vs memorizer vs copy-paster)
+│   └── tests/            # Pytest suite (20 tests)
+└── frontend/
+    └── src/
+        ├── components/   # GitHub picker modal, code viewer, mic recorder, motion gauge, review cards
+        └── pages/        # Home, VivaRoom, Report
 ```
+
+---
+
+## Tests & lint
+
+```bash
+cd backend
+ruff check app tests evals
+pytest -v
+python -m evals.benchmark_viva
+```
+
+```bash
+cd frontend
+npm run build
+```
+
+---
+
+## Deployment
+
+Includes configs for split hosting (`frontend/vercel.json`, `backend/railway.toml`, `render.yaml`):
+
+1. **Database:** Create a PostgreSQL instance with `pgvector` (e.g., Neon or Supabase) and grab the `postgresql+asyncpg://` connection string.
+2. **Backend:** Deploy `backend/` on Railway or Render with `DATABASE_URL`, `GEMINI_API_KEY`, `DEEPGRAM_API_KEY`, and `ALLOWED_ORIGINS=https://your-frontend.vercel.app`.
+3. **Frontend:** Deploy `frontend/` on Vercel with `VITE_API_URL=https://your-backend-url`.
