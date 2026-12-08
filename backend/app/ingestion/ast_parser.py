@@ -1,4 +1,5 @@
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -59,6 +60,14 @@ EXT_TO_LANG: dict[str, str] = {
 }
 
 FALLBACK_CODE_EXTS: dict[str, str] = {
+    ".html": "html",
+    ".htm": "html",
+    ".css": "css",
+    ".scss": "css",
+    ".sass": "css",
+    ".less": "css",
+    ".vue": "vue",
+    ".svelte": "svelte",
     ".rs": "rust",
     ".kt": "kotlin",
     ".rb": "ruby",
@@ -68,6 +77,8 @@ FALLBACK_CODE_EXTS: dict[str, str] = {
     ".swift": "swift",
     ".sql": "sql",
 }
+
+SCRIPT_TAG_RE = re.compile(r"<script\b[^>]*>([\s\S]*?)</script>", re.IGNORECASE)
 
 CLASS_NODE_TYPES = {
     "class_definition",
@@ -301,6 +312,19 @@ def parse_file_symbols(file_path: Path, rel_path: str) -> list[ParsedSymbol]:
         source_bytes = raw_bytes
     elif ext in FALLBACK_CODE_EXTS:
         source_text = raw_bytes.decode("utf-8", errors="replace")
+        if ext in {".html", ".htm", ".vue", ".svelte"}:
+            inline_scripts = "\n\n".join(
+                m.group(1) for m in SCRIPT_TAG_RE.finditer(source_text) if m.group(1).strip()
+            )
+            if inline_scripts.strip():
+                js_bytes = inline_scripts.encode("utf-8")
+                js_parser = Parser(LANGUAGES["javascript"])
+                js_tree = js_parser.parse(js_bytes)
+                js_symbols = _walk_tree_symbols(
+                    js_tree.root_node, js_bytes, normalized_rel, "javascript", "javascript", {}
+                )
+                if js_symbols:
+                    return js_symbols
         return _fallback_module_symbol(normalized_rel, FALLBACK_CODE_EXTS[ext], source_text)
     else:
         return []
@@ -314,6 +338,25 @@ def parse_file_symbols(file_path: Path, rel_path: str) -> list[ParsedSymbol]:
     radon_scores = _python_radon_complexity(source_text) if lang_key == "python" else {}
 
     display_lang = "typescript" if lang_key == "tsx" else lang_key
+    symbols = _walk_tree_symbols(
+        tree.root_node, source_bytes, normalized_rel, lang_key, display_lang, radon_scores
+    )
+
+    if not symbols:
+        return _fallback_module_symbol(normalized_rel, display_lang, source_text)
+
+    return symbols
+
+
+def _walk_tree_symbols(
+    root_node: Node,
+    source_bytes: bytes,
+    normalized_rel: str,
+    lang_key: str,
+    display_lang: str,
+    radon_scores: dict[tuple[str, int], int],
+) -> list[ParsedSymbol]:
+    """Walk a Tree-sitter syntax tree and collect class, function, and method symbols."""
     symbols: list[ParsedSymbol] = []
 
     def walk(node: Node, class_stack: list[str]) -> None:
@@ -423,11 +466,7 @@ def parse_file_symbols(file_path: Path, rel_path: str) -> list[ParsedSymbol]:
         for child in node.children:
             walk(child, class_stack)
 
-    walk(tree.root_node, [])
-
-    if not symbols:
-        return _fallback_module_symbol(normalized_rel, display_lang, source_text)
-
+    walk(root_node, [])
     return symbols
 
 

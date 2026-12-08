@@ -145,3 +145,43 @@ func runJob(jobId string) bool {
 
     assert "script" in by_name
     assert by_name["script"].symbol_type == "module"
+
+
+def test_parse_html_css_and_inline_script(tmp_path: Path):
+    (tmp_path / "index.html").write_text(
+        """
+<!doctype html>
+<html>
+  <body>
+    <button id="btn">Click</button>
+    <script>
+      function handleButtonClick(event) {
+        if (event) {
+          updateBanner("Clicked");
+        }
+      }
+    </script>
+  </body>
+</html>
+""".lstrip(),
+        encoding="utf-8",
+    )
+    (tmp_path / "styles.css").write_text(
+        """
+.hero {
+  display: flex;
+  justify-content: center;
+  background: #0b0f19;
+}
+""".lstrip(),
+        encoding="utf-8",
+    )
+
+    symbols = parse_repository(tmp_path)
+    by_name = {s.symbol_name: s for s in symbols}
+
+    assert "handleButtonClick" in by_name
+    assert by_name["handleButtonClick"].language == "javascript"
+    assert "styles" in by_name
+    assert by_name["styles"].language == "css"
+    assert by_name["styles"].symbol_type == "module"

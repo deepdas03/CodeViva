@@ -14,8 +14,18 @@ interface CodeHighlightPaneProps {
 
 function inferPrismLanguage(filePath: string | null): string {
   if (!filePath) return "python";
-  if (filePath.endsWith(".ts") || filePath.endsWith(".tsx")) return "tsx";
-  if (filePath.endsWith(".js") || filePath.endsWith(".jsx")) return "jsx";
+  const lower = filePath.toLowerCase();
+  if (lower.endsWith(".ts") || lower.endsWith(".tsx")) return "tsx";
+  if (lower.endsWith(".js") || lower.endsWith(".jsx") || lower.endsWith(".mjs")) return "jsx";
+  if (lower.endsWith(".html") || lower.endsWith(".htm") || lower.endsWith(".vue") || lower.endsWith(".svelte")) {
+    return "markup";
+  }
+  if (lower.endsWith(".css") || lower.endsWith(".scss")) return "css";
+  if (lower.endsWith(".java")) return "java";
+  if (lower.endsWith(".go")) return "go";
+  if (lower.endsWith(".c") || lower.endsWith(".h") || lower.endsWith(".cpp") || lower.endsWith(".hpp")) {
+    return "cpp";
+  }
   return "python";
 }
 
