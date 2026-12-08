@@ -65,6 +65,40 @@ export function HomePage() {
   const [submitting, setSubmitting] = useState(false);
   const [activeProject, setActiveProject] = useState<ProjectDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [backendState, setBackendState] = useState<"checking" | "waking" | "ready" | "offline">(
+    "checking",
+  );
+
+  // Wake up Render free-tier backend immediately when visitor opens the page
+  useEffect(() => {
+    let active = true;
+    const wakeTimer = window.setTimeout(() => {
+      if (active) setBackendState((prev) => (prev === "checking" ? "waking" : prev));
+    }, 1200);
+
+    (async () => {
+      try {
+        await api.healthCheck();
+        if (active) setBackendState("ready");
+      } catch {
+        // Retry once in case cold-start connection timed out mid-boot
+        try {
+          await new Promise((r) => setTimeout(r, 2500));
+          await api.healthCheck();
+          if (active) setBackendState("ready");
+        } catch {
+          if (active) setBackendState("offline");
+        }
+      } finally {
+        window.clearTimeout(wakeTimer);
+      }
+    })();
+
+    return () => {
+      active = false;
+      window.clearTimeout(wakeTimer);
+    };
+  }, []);
 
   async function launchDefense(targetUrl: string) {
     setError(null);
@@ -156,6 +190,27 @@ export function HomePage() {
             Paste any GitHub repository or pick from your GitHub profile for a voice or text oral
             defense grounded in your AST, git history, and call graph.
           </p>
+
+          {backendState !== "checking" && (
+            <div className="mt-4 inline-flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/80 px-3 py-1 text-xs text-slate-300">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  backendState === "ready"
+                    ? "bg-emerald-400"
+                    : backendState === "waking"
+                      ? "animate-pulse bg-amber-400"
+                      : "bg-rose-400"
+                }`}
+              />
+              <span>
+                {backendState === "ready"
+                  ? "Backend engine online"
+                  : backendState === "waking"
+                    ? "Waking up backend server (~30s on free tier)..."
+                    : "Backend unreachable right now — try refreshing in a few seconds"}
+              </span>
+            </div>
+          )}
         </motion.div>
 
         {/* Central Glass Input Card */}

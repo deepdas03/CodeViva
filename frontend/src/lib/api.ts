@@ -133,4 +133,8 @@ export const api = {
   getReport(sessionId: string): Promise<SessionReport> {
     return apiFetch(`/api/sessions/${sessionId}/report`);
   },
+
+  healthCheck(): Promise<{ status: string }> {
+    return apiFetch("/health");
+  },
 };
