@@ -4,6 +4,8 @@ An oral code-defense tool that reads a GitHub repository, picks the most complex
 
 Built for students and developers prepping for project vivas and technical interviews—you get a pass/fail percentage breakdown at the end along with what you missed and how to explain it properly.
 
+**Live app:** https://code-viva-three.vercel.app *(first load may take ~30s if the free backend instance is waking up)*
+
 ---
 
 ## How it works
@@ -18,7 +20,7 @@ Built for students and developers prepping for project vivas and technical inter
 ## Stack
 
 - **Backend:** Python 3.12, FastAPI, SQLAlchemy (async), PostgreSQL (`pgvector`) or SQLite locally, Redis + ARQ (falls back to in-process async tasks locally)
-- **Code Analysis & AI:** `tree-sitter` (Python, JS, TS/TSX), `radon`, `NetworkX`, `GitPython`, Gemini (`gemini-3.5-flash` + `gemini-embedding-001`) or OpenAI, Deepgram Nova-2, `edge-tts`
+- **Code Analysis & AI:** `tree-sitter` (Python, JS/TS, Java, Go, C/C++, plus `.ipynb`, HTML/CSS/Vue/Svelte), `radon`, `NetworkX`, `GitPython`, Gemini (`gemini-3.5-flash` + `gemini-embedding-001`) or OpenAI, Deepgram Nova-2, `edge-tts`
 - **Frontend:** React 19, Vite, TypeScript, Tailwind CSS, Framer Motion, `prism-react-renderer`
 
 ---
