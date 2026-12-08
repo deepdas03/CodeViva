@@ -78,3 +78,70 @@ const fetchOrder = (id: string) => {
     process_sym = next(s for s in symbols if s.symbol_name == "processOrder")
     assert process_sym.language == "typescript"
     assert "fetchOrder" in process_sym.callees
+
+
+def test_parse_java_go_notebook_and_script_fallback(tmp_path: Path):
+    import json
+
+    (tmp_path / "BillingService.java").write_text(
+        """
+public class BillingService {
+    public int computeTax(int amount) {
+        if (amount > 100) {
+            return applyDiscount(amount);
+        }
+        return amount;
+    }
+}
+""".lstrip(),
+        encoding="utf-8",
+    )
+
+    (tmp_path / "worker.go").write_text(
+        """
+package main
+
+func runJob(jobId string) bool {
+    if jobId == "" {
+        return false
+    }
+    return executeTask(jobId)
+}
+""".lstrip(),
+        encoding="utf-8",
+    )
+
+    nb = {
+        "cells": [
+            {
+                "cell_type": "code",
+                "source": [
+                    "def train_model(epochs: int):\n",
+                    "    for i in range(epochs):\n",
+                    "        step(i)\n",
+                ],
+            }
+        ]
+    }
+    (tmp_path / "experiment.ipynb").write_text(json.dumps(nb), encoding="utf-8")
+
+    (tmp_path / "script.py").write_text(
+        "x = 1\ny = 2\nz = x + y\nprint(z)\n",
+        encoding="utf-8",
+    )
+
+    symbols = parse_repository(tmp_path)
+    by_name = {s.symbol_name: s for s in symbols}
+
+    assert "BillingService" in by_name
+    assert "computeTax" in by_name
+    assert by_name["computeTax"].language == "java"
+
+    assert "runJob" in by_name
+    assert by_name["runJob"].language == "go"
+
+    assert "train_model" in by_name
+    assert by_name["train_model"].language == "python"
+
+    assert "script" in by_name
+    assert by_name["script"].symbol_type == "module"

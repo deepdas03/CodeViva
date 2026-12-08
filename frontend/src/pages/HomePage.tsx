@@ -89,6 +89,13 @@ export function HomePage() {
     }
 
     if (activeProject.status === "ready") {
+      if (activeProject.symbol_count === 0) {
+        setSubmitting(false);
+        setError(
+          "No supported source code symbols were found in this repository. Try a repository with Python, JS/TS, Java, Go, C/C++, or Jupyter files.",
+        );
+        return;
+      }
       let cancelled = false;
       (async () => {
         try {
