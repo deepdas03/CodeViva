@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.db
+*.sqlite3
+
+# Cloned temporary repos & generated audio
+/tmp_repos/
+backend/tmp_repos/
+audio_cache/
+backend/audio_cache/
+*.mp3
+data/
+
+# Environment
+.env
+.env.local
+
+# Frontend (Phase 3)
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# OS
+.DS_Store
+Thumbs.db
